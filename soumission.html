@@ -279,6 +279,9 @@
   .internal-head .ih-grid div { min-width: 0; }
   .internal-head label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 700; }
   .internal-head .ih-grid span { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+  .internal-head .ih-extra { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line); }
+  .internal-head .ih-extra span { display: block; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
+  .internal-head .ih-extra.is-empty { display: none; }
   body.print-internal table.items { margin-top: 4px; }
   body.print-internal table.items th { font-size: 11px; padding: 3px 4px; line-height: 1.15; }
   body.print-internal table.items td .pv { font-size: 14px; }
@@ -609,6 +612,7 @@
       <div><label>Date</label><span id="ihDate"></span></div>
       <div><label>Vendeur</label><span id="ihSeller"></span></div>
     </div>
+    <div class="ih-extra"><label>Infos complémentaires</label><span id="ihExtra"></span></div>
   </div>
   <header class="top">
     <div>
@@ -1421,6 +1425,9 @@
       $("ihNo").textContent = $("quoteNo").value || "—";
       $("ihDate").textContent = fmtDate($("date").value) || "—";
       $("ihSeller").textContent = $("seller").value || "—";
+      var ihx = $("extra").value.trim();
+      $("ihExtra").textContent = ihx;
+      $("ihExtra").parentNode.classList.toggle("is-empty", !ihx);
     }
     buildPrintText();
     var page = $("page");
