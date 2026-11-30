@@ -494,6 +494,11 @@
   #printDoc .ts-abbr { margin-top: 6px; font-size: 9.5px; color: #5f5f5f; }
   #printDoc .ts .stc { display: flex; gap: 6px; align-items: baseline; }
   #printDoc .ts .dot { width: 7px; height: 7px; }
+  #printDoc table.ts-dn tbody.g1 tr:first-child td { border-top: 2px solid var(--ink); }
+  #printDoc table.ts-dn td.dn { font-weight: 700; font-size: 13px; background: #f6f4f3 !important; border-right: 1px solid #e3dfdb; }
+  #printDoc table.ts-dn td.dv { border-right: 1px solid #e3dfdb; }
+  #printDoc table.ts-dn td.dn .m { font-weight: 400; }
+  #printDoc table.ts-dn tbody { break-inside: avoid; }
   #printDoc .ts-notes { margin-top: 12px; padding-top: 8px; border-top: 1px solid #e3dfdb; white-space: pre-line; }
   @media print {
     html, body { background: #fff !important; overflow: visible !important; }
@@ -781,6 +786,7 @@
   </div>
   <div class="pick-body">
     <div><label class="k" for="prSort">Trier par</label><select id="prSort"><option value="soum">Ordre de la soumission</option><option value="nom">Nom de l'item</option><option value="code">Code de produit</option><option value="cmd">Date de commande</option><option value="rec">Date de réception</option><option value="liv">Date de livraison</option><option value="dn">N° de DN</option><option value="statut">Statut</option><option value="reste">Reste à livrer</option></select></div>
+    <div><label class="k" for="prPages">Pages</label><select id="prPages"><option value="1">Tout sur 1 page (réduit au besoin)</option><option value="n">Plusieurs pages (taille normale)</option></select></div>
     <div><label class="k" for="prDir">Ordre</label><select id="prDir"><option value="asc">Croissant (A → Z, plus ancien d'abord)</option><option value="desc">Décroissant (Z → A, plus récent d'abord)</option></select></div>
   </div>
   <div class="pick-foot"><button type="button" data-pr="cancel">Annuler</button><button type="button" class="primary" data-pr="ok">Imprimer</button></div>
@@ -2489,7 +2495,86 @@
     var b = boQty(tr), Q = projectQty(tr);
     return "Stk " + fmtQty(Math.max(0, Q - b)) + " + BO " + fmtQty(b);
   }
+  function tsStatus(st) {
+    if (st.late) {
+      var d = daysLate(st.lateDate);
+      return '<span class="dot k-late"></span><span><b class="late">Retard</b><span class="m">' + esc(ST_ABBR[st.t] || st.t) +
+        (d > 0 ? " · " + d + " j" : "") + '</span></span>';
+    }
+    return '<span class="dot k-' + st.k + '"></span><span>' + esc(ST_ABBR[st.t] || st.t) + '</span>';
+  }
+  function tsHeader(title) {
+    var oh = readOrderHead();
+    var info = [["PO du client", oh.clientPO], ["Acceptée le", oh.acceptDate ? fmtDate(oh.acceptDate) : ""],
+      ["Livraison demandée", oh.wantedDate ? fmtDate(oh.wantedDate) : ""]];
+    var sub = [$("client").value.trim(), $("project").value.trim(), $("quoteNo").value.trim() ? "Soumission " + $("quoteNo").value.trim() : ""].filter(Boolean).join(" · ");
+    return '<div class="ts-top"><div><div class="ts-title">' + esc(title) + '</div><div class="ts-sub">' + esc(sub) + '</div></div>' +
+      '<div class="ts-meta"><div class="ts-flag">DOCUMENT INTERNE</div><div>Imprimé le ' + esc(fmtDate(today())) +
+        ($("seller").value.trim() ? " · Vendeur : " + esc($("seller").value.trim()) : "") + '</div></div></div>' +
+      '<div class="ts-info">' + info.map(function (f) {
+        return '<div><span class="k">' + f[0] + '</span><span class="v">' + esc(f[1] || "—") + '</span></div>';
+      }).join("") + '</div>';
+  }
+  // Suivi trié par N° de DN : une section par DN (livraison), avec les items qu'elle contient
+  function buildDnSheet() {
+    var oh = readOrderHead(), groups = {}, noDn = [], dir = (printSort || {}).dir || 1;
+    orderRows().forEach(function (tr) {
+      var o = tr._order || {}, st = orderStatus(tr);
+      sortedDeliveries(o).forEach(function (e) {
+        var d = (e.dn || "").trim();
+        if (d) (groups[d] = groups[d] || []).push({ tr: tr, e: e });
+        else noDn.push({ tr: tr, e: e });
+      });
+      if (isFinite(st.Unplanned) && st.Unplanned > 0) noDn.push({ tr: tr, e: null, left: st.Unplanned });
+    });
+    var keys = Object.keys(groups).sort(function (a, b) { return natCmp(a, b) * dir; });
+    var lines = function (list) {
+      // Date et état de la livraison (une ligne par combinaison différente)
+      var seen = {}, out = [];
+      list.forEach(function (x) {
+        var t = x.e ? (fmtDay(x.e.date) || "À conf.") + " · " + (isPlanned(x.e) ? "prévue" : "effectuée") : "À planifier";
+        if (!seen[t]) { seen[t] = 1; out.push('<span class="' + (x.e && isDone(x.e) ? "dl" : "pl") + '">' + esc(t) + '</span>'); }
+      });
+      return out.join("");
+    };
+    var itemCells = function (x) {
+      var tr = x.tr, o = tr._order || {}, st = orderStatus(tr), sup = needsSupplier(o);
+      var vm = q(tr, "vm").value.trim(), vu = unitPrice(tr);
+      var qty = x.e ? qx(x.e) : fmtQty(x.left) + "x";
+      return '<td><b>' + esc(itemLabel(tr)) + '</b>' + (itemSub(tr) ? '<span class="m">' + esc(itemSub(tr)) + '</span>' : "") + '</td>' +
+        '<td class="r"><b>' + esc(qty) + '</b><span class="m">sur ' + (isFinite(st.Q) ? fmtQty(st.Q) : "?") + '</span></td>' +
+        '<td class="nw1">' + esc(typeAbbr(o, tr)) + '</td>' +
+        '<td class="r nw">' + esc(vu) + (vm ? '<span class="m">' + esc(vm) + ' / M</span>' : "") + '</td>' +
+        (sup ? '<td class="nw1">' + (o.orderDate ? "Cmd " + esc(fmtDay(o.orderDate)) : '<span class="g">À cmd</span>') + '</td>' : '<td class="g">—</td>') +
+        (sup || (o.receipts && o.receipts.length) ? '<td><b>' + fmtQty(st.R) + (sup ? " / " + (isFinite(st.T) ? fmtQty(st.T) : "?") : "") + '</b>' +
+          (o.receipts || []).filter(isPlanned).map(function (e) {
+            return '<span class="rc pl">' + esc((fmtDay(e.date) || "?") + " · " + qx(e) + " · prév.") + '</span>';
+          }).join("") + '</td>' : '<td class="g">—</td>') +
+        '<td class="r b' + (st.L ? "" : " g") + '">' + fmtQty(st.L) + '</td>' +
+        '<td class="r b' + (st.Rest ? "" : " g") + '">' + (isFinite(st.Q) ? fmtQty(st.Rest) : "") + '</td>' +
+        '<td><div class="stc">' + tsStatus(st) + '</div></td>';
+    };
+    var group = function (label, sub, list) {
+      return '<tbody class="g1">' + list.map(function (x, k) {
+        return '<tr>' + (k ? "" : '<td class="dn" rowspan="' + list.length + '">' + esc(label) + (sub ? '<span class="m">' + esc(sub) + '</span>' : "") + '</td>' +
+          '<td class="dv" rowspan="' + list.length + '">' + lines(list) + '</td>') + itemCells(x) + '</tr>';
+      }).join("") + '</tbody>';
+    };
+    var body = keys.map(function (d) { return group(d, groups[d].length + " item" + (groups[d].length > 1 ? "s" : ""), groups[d]); }).join("");
+    if (noDn.length) body += group("Sans DN", "", noDn);
+    if (!body) body = '<tbody><tr><td colspan="11" class="g" style="padding:12px">Aucune livraison.</td></tr></tbody>';
+    return '<div class="ts">' + tsHeader("Suivi de commande – par N° de DN") +
+      '<table class="ts-t ts-dn"><colgroup><col style="width:8%"><col style="width:10%"><col style="width:19%"><col style="width:6%"><col style="width:6%">' +
+        '<col style="width:9%"><col style="width:8%"><col style="width:11%"><col style="width:5%"><col style="width:5%"><col style="width:9%"></colgroup>' +
+      '<thead><tr><th>N° de DN</th><th>Livraison au client</th><th>Items</th><th class="r">Qté</th><th>Type</th><th class="r">Prix</th><th>Cmd fourn.</th>' +
+        '<th>Reçu</th><th class="r">Livré</th><th class="r">Reste</th><th>Statut</th></tr></thead>' + body + '</table>' +
+      '<div class="ts-abbr">Qté = quantité de l\'item dans cette livraison (sur la quantité du projet) · Livré, Reste et Statut = pour l\'item, toutes livraisons confondues · ' +
+        'Stk = stock · Cmd = sur commande / commandé · BO = back order · prév. = prévu(e) · À conf. = date à confirmer · j = jours</div>' +
+      (oh.notes ? '<div class="ts-notes"><span class="k">Notes de suivi</span>' + esc(oh.notes) + '</div>' : "") +
+      '</div>';
+  }
   function buildTrackingSheet() {
+    if ((printSort || {}).k === "dn") return buildDnSheet();
     var oh = readOrderHead(), body = "";
     sortedOrderRows().forEach(function (tr) {
       var o = tr._order || {}, st = orderStatus(tr), sup = needsSupplier(o);
@@ -2551,13 +2636,29 @@
     doc.innerHTML = kind === "client" ? buildClientReport() : buildTrackingSheet();
     $("pageSize").textContent = "@page { size: letter " + (kind === "client" ? "portrait" : "landscape") + "; margin: 0.45in; }";
     document.body.classList.add("print-order");
+    // Tout sur une page : on réduit le document au besoin (Lettre, marges de 0,45 po)
+    doc.style.zoom = ""; doc.style.width = "";
+    if ((printSort || {}).pages !== "n") {
+      var land = kind !== "client", W = (land ? 11 : 8.5) - 0.9, H = (land ? 8.5 : 11) - 0.9;
+      // La largeur est élargie d'autant que la réduction : le document occupe toute la largeur de la feuille
+      var avail = H * 96 * 0.97, z = 1;
+      for (var it = 0; it < 6; it++) {
+        doc.style.width = (W / z) + "in";
+        var hpx = doc.scrollHeight, nz = Math.min(1, avail / hpx);
+        if (Math.abs(nz - z) < 0.005) { z = Math.min(z, nz); break; }
+        z = nz;
+      }
+      doc.style.width = (W / z) + "in";
+      if (doc.scrollHeight * z > avail) z = avail / doc.scrollHeight;
+      if (z < 1) doc.style.zoom = z.toFixed(3);
+    }
     orderTitle = document.title;
     document.title = fileBaseName() + (kind === "client" ? " - ÉTAT DES LIVRAISONS" : " - SUIVI");
   }
   function endOrderPrint() {
     if (!document.body.classList.contains("print-order")) return false;
     document.body.classList.remove("print-order");
-    $("printDoc").innerHTML = "";
+    $("printDoc").innerHTML = ""; $("printDoc").style.zoom = ""; $("printDoc").style.width = "";
     $("pageSize").textContent = "@page { size: " + SHEETS.client.size + "; margin: 0.45in; }";
     if (orderTitle != null) { document.title = orderTitle; orderTitle = null; }
     return true;
@@ -2569,6 +2670,7 @@
     var last = {}; try { last = JSON.parse(load("cp-print-sort-" + kind)) || {}; } catch (e) {}
     $("prSort").value = SORT_LBL[last.k] ? last.k : oSort;
     $("prDir").value = (last.k ? last.dir : oSortDir) < 0 ? "desc" : "asc";
+    $("prPages").value = last.pages === "n" ? "n" : "1";
     $("prPick").hidden = false; $("prBack").hidden = false;
     $("prSort").focus();
   }
@@ -2577,7 +2679,7 @@
     var b = e.target.closest("[data-pr]"); if (!b) return;
     var kind = prKind;
     if (b.dataset.pr === "ok" && kind) {
-      printSort = { k: $("prSort").value, dir: $("prDir").value === "desc" ? -1 : 1 };
+      printSort = { k: $("prSort").value, dir: $("prDir").value === "desc" ? -1 : 1, pages: $("prPages").value };
       store("cp-print-sort-" + kind, JSON.stringify(printSort));
       closePrintSort();
       printOrder(kind); window.print();
