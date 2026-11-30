@@ -332,7 +332,20 @@
   button.lk { border: none; background: none; padding: 4px 2px; color: var(--ink); text-decoration: underline;
     text-underline-offset: 3px; white-space: nowrap; }
   button.lk:hover { background: none; color: var(--brand); }
-  .o-filters { display: flex; flex-wrap: wrap; gap: 0 22px; border-bottom: 1px solid #ebe8e5; margin-top: 8px; }
+  .o-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 18px; border-bottom: 1px solid #ebe8e5; margin-top: 8px; }
+  .o-filters { display: flex; flex-wrap: wrap; gap: 0 22px; }
+  .o-sort { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #6b6b6b; padding: 4px 0; }
+  .o-sort select { font: inherit; color: var(--ink); border: 1px solid #d6d2ce; border-radius: 6px; padding: 5px 8px; background: #fff; }
+  .o-sort button { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+  .o-r.o-h [data-sort] { cursor: pointer; text-decoration: underline dotted #b0aca8; text-underline-offset: 3px; }
+  .o-r.o-h [data-sort]:hover { color: var(--ink); }
+  .o-r.o-h [data-sort].on { color: var(--ink); text-decoration: none; }
+  .o-drawer .o-dns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; font-size: 12px; color: #6b6b6b; }
+  .o-drawer .o-dns button { border: 1px solid #d6d2ce; background: #fff; border-radius: 12px; padding: 2px 9px; font-size: 12px; color: var(--ink); }
+  .o-drawer .o-dns button:hover { border-color: var(--ink); }
+  .o-drawer .o-dns button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .o-drawer .o-dns button i { font-style: normal; color: #8a8a8a; margin-left: 4px; }
+  .o-drawer .o-dns button.on i { color: #ddd; }
   .o-filters button { border: none; border-radius: 0; background: none; padding: 10px 0; margin-bottom: -1px; color: #6b6b6b;
     border-bottom: 2px solid transparent; }
   .o-filters button:hover { background: none; color: var(--ink); }
@@ -708,7 +721,12 @@
   </div>
   <div class="o-info" id="oInfo"></div>
   <details class="o-alt" id="oAlt" hidden></details>
-  <div class="o-filters" id="oFilters" role="tablist" aria-label="Filtrer les items"></div>
+  <div class="o-bar"><div class="o-filters" id="oFilters" role="tablist" aria-label="Filtrer les items"></div>
+    <div class="o-sort"><label for="oSort">Trier par</label><select id="oSort">
+      <option value="soum">Ordre de la soumission</option><option value="nom">Nom de l'item</option><option value="code">Code de produit</option>
+      <option value="cmd">Date de commande</option><option value="rec">Date de réception</option><option value="liv">Date de livraison</option>
+      <option value="dn">N° de DN</option><option value="statut">Statut</option><option value="reste">Reste à livrer</option></select>
+      <button type="button" id="oSortDir" title="Inverser l'ordre du tri">↑ Croissant</button></div></div>
   <div class="o-list-wrap"><div class="o-list" id="oList"></div></div>
   <div class="o-removed" id="oRemoved"></div>
 
@@ -1710,15 +1728,43 @@
       (del ? '<label class="o-nodate"><input type="checkbox" data-ek="nodate"' + (!e.date ? " checked" : "") + '> Sans date (à confirmer)</label>' : "") +
       '<input data-ek="qty" inputmode="decimal" value="' + esc(e.qty) + '" placeholder="Qté" aria-label="Quantité" style="text-align:center">';
     if (del) {
-      h += '<input data-ek="dn" value="' + esc(e.dn) + '" placeholder="N° de DN" aria-label="Numéro de DN">' +
+      h += '<input data-ek="dn" list="dnList" autocomplete="off" value="' + esc(e.dn) + '" placeholder="N° de DN" aria-label="Numéro de DN">' +
         '<select data-ek="state" aria-label="État"><option value="done"' + (isDone(e) ? " selected" : "") + '>Effectuée</option>' +
         '<option value="planned"' + (isPlanned(e) ? " selected" : "") + '>Prévue</option></select>';
     } else {
       h += '<select data-ek="state" aria-label="État de la réception"><option value="done"' + (isDone(e) ? " selected" : "") + '>Reçue</option>' +
         '<option value="planned"' + (isPlanned(e) ? " selected" : "") + '>Prévue</option></select>';
     }
+    if (del) {
+      // DN déjà inscrits dans le suivi (autres items) : un clic les reprend
+      var dns = knownDns();
+      if (dns.length) h += '<div class="o-dns"><span>DN existants :</span>' + dns.map(function (d) {
+        return '<button type="button" data-oa="pickdn" data-dn="' + esc(d.dn) + '" class="' + (d.dn === (e.dn || "").trim() ? "on" : "") +
+          '" title="Reprendre ce DN (même date et même état que cette livraison)">' + esc(d.dn) + (d.date ? '<i>' + esc(fmtDay(d.date)) + '</i>' : "") + '</button>';
+      }).join("") + '</div>';
+    }
     return h + '<input data-ek="note" value="' + esc(e.note) + '" placeholder="Note (transporteur, back order…)" aria-label="Note">' +
       '<button type="button" class="o-ok" data-oa="doneentry">✓ OK</button></div>';
+  }
+
+  // Tous les N° de DN inscrits dans le suivi, avec la date et l'état de la livraison (le plus récent d'abord)
+  function knownDns() {
+    var m = {};
+    orderRows().forEach(function (tr) {
+      ((tr._order || {}).deliveries || []).forEach(function (e) {
+        var d = (e.dn || "").trim(); if (!d) return;
+        if (!m[d] || (e.date || "") > (m[d].date || "")) m[d] = { dn: d, date: e.date || "", state: e.state };
+      });
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) {
+      return (b.date || "").localeCompare(a.date || "") || natCmp(a.dn, b.dn);
+    });
+  }
+  function natCmp(a, b) { return String(a).localeCompare(String(b), "fr-CA", { numeric: true, sensitivity: "base" }); }
+  function dnDatalist() {
+    return '<datalist id="dnList">' + knownDns().map(function (d) {
+      return '<option value="' + esc(d.dn) + '">' + esc((d.date ? fmtDay(d.date) : "Date à confirmer") + (isPlanned(d) ? " · prévue" : "")) + '</option>';
+    }).join("") + '</datalist>';
   }
 
   // Livraison prévue dont la date est dépassée : passe automatiquement à « Effectuée »
@@ -1735,6 +1781,49 @@
   }
   // ---------- Écran du suivi : liste épurée + panneau latéral ----------
   var oFilter = "tous";   // filtre affiché
+  var oSort = load("cp-order-sort") || "soum", oSortDir = load("cp-order-sort-dir") === "desc" ? -1 : 1;
+  var SORT_LBL = { soum: "Ordre de la soumission", nom: "Nom de l'item", code: "Code de produit", cmd: "Date de commande", rec: "Date de réception",
+    liv: "Date de livraison", dn: "N° de DN", statut: "Statut", reste: "Reste à livrer" };
+  var ST_ORDER = { todo: 0, ordered: 1, partrec: 2, received: 3, stock: 4, planned: 5, partdel: 6, delivered: 7 };
+  // Date de référence : la prochaine prévue, sinon la dernière effectuée
+  function refDate(list) {
+    var pl = (list || []).filter(function (e) { return isPlanned(e) && e.date; }).map(function (e) { return e.date; }).sort();
+    if (pl.length) return pl[0];
+    var dn = (list || []).filter(function (e) { return isDone(e) && e.date; }).map(function (e) { return e.date; }).sort();
+    return dn.length ? dn[dn.length - 1] : "";
+  }
+  function sortKey(tr, k) {
+    var o = tr._order || {}, st;
+    switch (k) {
+      case "nom": return itemLabel(tr) === "(item sans nom)" ? "" : itemLabel(tr);
+      case "code": return q(tr, "code").value.trim();
+      case "cmd": return needsSupplier(o) ? (o.orderDate || "") : "";
+      case "rec": return refDate(o.receipts);
+      case "liv": return refDate(o.deliveries);
+      case "dn": return (o.deliveries || []).map(function (e) { return (e.dn || "").trim(); }).filter(Boolean).sort(natCmp)[0] || "";
+      case "statut": st = orderStatus(tr); return (st.late ? -1 : ST_ORDER[st.k] || 0);
+      case "reste": st = orderStatus(tr); return isFinite(st.Rest) ? st.Rest : "";
+    }
+    return "";
+  }
+  // Rangs des items dans l'ordre choisi (les cases vides vont toujours à la fin)
+  function sortedIdx(rows) {
+    var idx = rows.map(function (tr, i) { return i; });
+    if (oSort === "soum") return oSortDir < 0 ? idx.reverse() : idx;
+    var keys = rows.map(function (tr) { return sortKey(tr, oSort); });
+    return idx.sort(function (a, b) {
+      var x = keys[a], y = keys[b], ex = x === "", ey = y === "";
+      if (ex || ey) return ex === ey ? a - b : (ex ? 1 : -1);
+      var c = typeof x === "number" ? x - y : natCmp(x, y);
+      return c ? c * oSortDir : a - b;
+    });
+  }
+  function sortedOrderRows() { var rows = orderRows(); return sortedIdx(rows).map(function (i) { return rows[i]; }); }
+  function setSort(k, dir) {
+    oSort = SORT_LBL[k] ? k : "soum"; oSortDir = dir < 0 ? -1 : 1;
+    store("cp-order-sort", oSort); store("cp-order-sort-dir", oSortDir < 0 ? "desc" : "asc");
+    renderOrder();
+  }
   var drawerTr = null;    // ligne de soumission ouverte dans le panneau
   var FILTERS = [["tous", "Tous"], ["retard", "En retard"], ["acommander", "À commander"], ["encours", "En cours"], ["livre", "Livré"]];
   function fmtDay(v) {
@@ -1882,10 +1971,17 @@
       return '<button type="button" role="tab" data-f="' + f[0] + '" aria-selected="' + (oFilter === f[0]) + '" class="' + (oFilter === f[0] ? "on" : "") + '">' +
         f[1] + '<span class="n">' + counts[f[0]] + '</span></button>';
     }).join("");
-    var h = '<div class="o-r o-h"><span>Item</span><span>Type</span><span class="r">Qté</span><span class="r">Prix</span><span>Commande fourn.</span><span>Reçu</span>' +
-      '<span>Livraisons au client</span><span class="r">Livré</span><span class="r">Reste</span><span>Statut</span><span></span></div>';
+    $("oSort").value = oSort;
+    $("oSortDir").textContent = oSortDir < 0 ? "↓ Décroissant" : "↑ Croissant";
+    var hs = function (k, t, cls) {
+      return '<span data-sort="' + k + '" class="' + (cls || "") + (oSort === k ? " on" : "") + '" title="Trier par ' + esc(SORT_LBL[k].toLowerCase()) + '">' +
+        t + (oSort === k ? (oSortDir < 0 ? " ↓" : " ↑") : "") + '</span>';
+    };
+    var h = '<div class="o-r o-h">' + hs("nom", "Item") + '<span>Type</span><span class="r">Qté</span><span class="r">Prix</span>' + hs("cmd", "Commande fourn.") +
+      hs("rec", "Reçu") + hs("liv", "Livraisons au client") + '<span class="r">Livré</span>' + hs("reste", "Reste", "r") + hs("statut", "Statut") + '<span></span></div>';
     var shown = 0;
-    rows.forEach(function (tr, i) {
+    sortedIdx(rows).forEach(function (i) {
+      var tr = rows[i];
       if (oFilter !== "tous" && cats[i] !== oFilter) return;
       h += rowHtml(tr, i); shown++;
     });
@@ -1954,6 +2050,7 @@
     if (vm || vu) h += '<div class="od-price">Prix de la soumission : ' + esc([vu ? vu + " / u" : "", vm ? vm + " / M" : ""].filter(Boolean).join(" · ")) + '</div>';
     h += '</section>';
     h += '<div class="od-foot"><button type="button" class="lk" data-oa="remove">Retirer cet item du suivi</button></div>';
+    h += dnDatalist();
     var d = $("oDrawer"), top = d.scrollTop;
     d.innerHTML = h; d.scrollTop = top;
     d.querySelectorAll("textarea").forEach(autosize);
@@ -1982,7 +2079,11 @@
     var b = e.target.closest("button[data-f]"); if (!b) return;
     oFilter = b.dataset.f; renderOrder();
   });
+  $("oSort").addEventListener("change", function () { setSort($("oSort").value, oSort === $("oSort").value ? oSortDir : 1); });
+  $("oSortDir").addEventListener("click", function () { setSort(oSort, -oSortDir); });
   $("oList").addEventListener("click", function (e) {
+    var hd = e.target.closest(".o-h [data-sort]");
+    if (hd) { var k = hd.dataset.sort; setSort(k, oSort === k ? -oSortDir : 1); return; }
     var r = e.target.closest(".o-r[data-i]"); if (!r) return;
     var tr = orderRows()[+r.dataset.i]; if (tr) openDrawer(tr);
   });
@@ -2074,6 +2175,13 @@
       var ent = b.closest(".o-entry");
       if (!confirm("Supprimer cette ligne ?")) return;
       o[ent.dataset.list].splice(+ent.dataset.j, 1);
+    }
+    if (b.dataset.oa === "pickdn") {
+      // DN existant : même livraison, donc même date et même état
+      var enD = b.closest(".o-entry"), objD = o[enD.dataset.list][+enD.dataset.j];
+      var kd = knownDns().filter(function (x) { return x.dn === b.dataset.dn; })[0];
+      objD.dn = b.dataset.dn;
+      if (kd) { objD.date = kd.date; objD.state = kd.state || "done"; objD.auto = false; objD.lock = isPlanned(objD) && objD.date && objD.date < today(); }
     }
     if (b.dataset.oa === "editentry" || b.dataset.oa === "doneentry") {
       var en = b.closest(".o-entry"), obj = o[en.dataset.list][+en.dataset.j];
@@ -2193,7 +2301,7 @@
   // PDF client : état des livraisons du projet
   function buildClientReport() {
     var oh = readOrderHead(), body = "";
-    orderRows().forEach(function (tr) {
+    sortedOrderRows().forEach(function (tr) {
       var o = tr._order || {}, st = orderStatus(tr);
       body += '<tr><td><b>' + esc(itemLabel(tr)) + '</b>' + (itemSub(tr) ? '<div class="small">' + esc(itemSub(tr)) + '</div>' : "") +
         (q(tr, "info").value.trim() ? '<div class="small">' + esc(q(tr, "info").value) + '</div>' : "") + '</td>' +
@@ -2231,7 +2339,7 @@
   }
   function buildTrackingSheet() {
     var oh = readOrderHead(), body = "";
-    orderRows().forEach(function (tr) {
+    sortedOrderRows().forEach(function (tr) {
       var o = tr._order || {}, st = orderStatus(tr), sup = needsSupplier(o);
       var note = (o.notes || "").trim(), sn = q(tr, "sellernote").value.trim();
       var vm = q(tr, "vm").value.trim(), vu = unitPrice(tr);
