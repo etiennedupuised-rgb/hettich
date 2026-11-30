@@ -583,6 +583,11 @@
   .pick-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 22px 16px; }
   .pick-foot button { padding: 9px 16px; }
   .pick-foot button:disabled { opacity: .5; cursor: default; }
+  .pick.pick-sm { width: 460px; }
+  .pick-body { padding: 4px 22px 14px; display: grid; gap: 12px; }
+  .pick-body label.k { display: block; font-size: 12px; color: #6b6b6b; margin-bottom: 3px; }
+  .pick-body select { width: 100%; font: inherit; border: 1px solid #d6d2ce; border-radius: 6px; padding: 7px 9px; background: #fff; }
+  .pick-r .on-dn { font-size: 12px; color: #2c6a24; font-weight: 600; }
   .o-links { display: flex; gap: 18px; flex-wrap: wrap; justify-content: flex-end; }
   body { background: #ecebea; }
 </style>
@@ -753,6 +758,28 @@
   <div class="pick-tools"><button type="button" class="lk" data-pick="all">Tout cocher</button><button type="button" class="lk" data-pick="none">Tout décocher</button><span id="pickCount"></span></div>
   <div class="pick-list" id="pickList"></div>
   <div class="pick-foot"><button type="button" data-pick="cancel">Annuler</button><button type="button" class="primary" data-pick="ok" id="pickOk">Confirmer</button></div>
+</div>
+<div class="pick-back no-print" id="dnBack" hidden></div>
+<div class="pick no-print" id="dnPick" role="dialog" aria-modal="true" aria-labelledby="dnTitle" hidden>
+  <div class="pick-head">
+    <div><h2 id="dnTitle">D'autres items sur ce DN ?</h2><p id="dnSub"></p></div>
+    <button type="button" class="od-close" data-dn="cancel" aria-label="Fermer">✕</button>
+  </div>
+  <div class="pick-tools"><button type="button" class="lk" data-dn="all">Tout cocher</button><button type="button" class="lk" data-dn="none">Tout décocher</button><span id="dnCount" style="margin-left:auto;color:var(--muted)"></span></div>
+  <div class="pick-list" id="dnList2"></div>
+  <div class="pick-foot"><button type="button" data-dn="cancel">Non, seulement cet item</button><button type="button" class="primary" data-dn="ok" id="dnOk">Ajouter au DN</button></div>
+</div>
+<div class="pick-back no-print" id="prBack" hidden></div>
+<div class="pick pick-sm no-print" id="prPick" role="dialog" aria-modal="true" aria-labelledby="prTitle" hidden>
+  <div class="pick-head">
+    <div><h2 id="prTitle">Imprimer le suivi</h2><p>Choisissez l'ordre des items sur la version imprimée.</p></div>
+    <button type="button" class="od-close" data-pr="cancel" aria-label="Fermer">✕</button>
+  </div>
+  <div class="pick-body">
+    <div><label class="k" for="prSort">Trier par</label><select id="prSort"><option value="soum">Ordre de la soumission</option><option value="nom">Nom de l'item</option><option value="code">Code de produit</option><option value="cmd">Date de commande</option><option value="rec">Date de réception</option><option value="liv">Date de livraison</option><option value="dn">N° de DN</option><option value="statut">Statut</option><option value="reste">Reste à livrer</option></select></div>
+    <div><label class="k" for="prDir">Ordre</label><select id="prDir"><option value="asc">Croissant (A → Z, plus ancien d'abord)</option><option value="desc">Décroissant (Z → A, plus récent d'abord)</option></select></div>
+  </div>
+  <div class="pick-foot"><button type="button" data-pr="cancel">Annuler</button><button type="button" class="primary" data-pr="ok">Imprimer</button></div>
 </div>
 <div id="feePanel" class="no-print" hidden>
   <h3>Frais de la ligne</h3>
@@ -1729,8 +1756,8 @@
       '<input data-ek="qty" inputmode="decimal" value="' + esc(e.qty) + '" placeholder="Qté" aria-label="Quantité" style="text-align:center">';
     if (del) {
       h += '<input data-ek="dn" list="dnList" autocomplete="off" value="' + esc(e.dn) + '" placeholder="N° de DN" aria-label="Numéro de DN">' +
-        '<select data-ek="state" aria-label="État"><option value="done"' + (isDone(e) ? " selected" : "") + '>Effectuée</option>' +
-        '<option value="planned"' + (isPlanned(e) ? " selected" : "") + '>Prévue</option></select>';
+        '<select data-ek="state" aria-label="État"><option value="planned"' + (isPlanned(e) ? " selected" : "") + '>Prévue</option>' +
+        '<option value="done"' + (isDone(e) ? " selected" : "") + '>Effectuée</option></select>';
     } else {
       h += '<select data-ek="state" aria-label="État de la réception"><option value="done"' + (isDone(e) ? " selected" : "") + '>Reçue</option>' +
         '<option value="planned"' + (isPlanned(e) ? " selected" : "") + '>Prévue</option></select>';
@@ -1746,6 +1773,77 @@
     return h + '<input data-ek="note" value="' + esc(e.note) + '" placeholder="Note (transporteur, back order…)" aria-label="Note">' +
       '<button type="button" class="o-ok" data-oa="doneentry">✓ OK</button></div>';
   }
+
+  // Un N° de DN vient d'être inscrit : fenêtre pour ajouter la même livraison aux autres items d'un coup
+  var dnCtx = null;
+  function hasDn(tr, dn) { return ((tr._order || {}).deliveries || []).some(function (e) { return (e.dn || "").trim() === dn; }); }
+  function proposedQty(tr) {
+    var st = orderStatus(tr), left = st.Avail > 0 ? Math.min(st.Avail, st.Unplanned) : st.Unplanned;
+    return isFinite(left) && left > 0 ? fmtQty(left) : "";
+  }
+  function askDnItems(srcTr, en) {
+    var dn = (en.dn || "").trim(); if (!dn) return;
+    var rows = orderRows(), others = rows.filter(function (tr) { return tr !== srcTr; });
+    if (!others.some(function (tr) { return !hasDn(tr, dn); })) return; // tous les autres items sont déjà sur ce DN
+    dnCtx = { dn: dn, src: en };
+    $("dnTitle").textContent = "D'autres items sur le DN " + dn + " ?";
+    $("dnSub").textContent = "Cochez les items qui partent dans la même livraison (" + (en.date ? fmtDate(en.date) : "date à confirmer") + " · " +
+      (isPlanned(en) ? "prévue" : "effectuée") + "). La livraison leur sera ajoutée avec la quantité indiquée.";
+    var h = '<div class="pick-r pick-h"><span></span><span>Item</span><span class="r">Reste à planifier</span><span>Qté livrée</span></div>';
+    others.forEach(function (tr) {
+      var i = rows.indexOf(tr), st = orderStatus(tr), on = hasDn(tr, dn);
+      h += '<label class="pick-r"><input type="checkbox" data-dni="' + i + '"' + (on ? " checked disabled" : "") + '>' +
+        '<span><b>' + esc(itemLabel(tr)) + '</b>' + (itemSub(tr) ? '<span class="m">' + esc(itemSub(tr)) + '</span>' : "") + '</span>' +
+        '<span class="r">' + (isFinite(st.Unplanned) ? fmtQty(st.Unplanned) : "?") + '</span>' +
+        (on ? '<span class="on-dn">Déjà sur ce DN</span>' : '<input data-pq data-dnq="' + i + '" inputmode="decimal" value="' + esc(proposedQty(tr)) + '" placeholder="Qté" disabled>') +
+        '</label>';
+    });
+    $("dnList2").innerHTML = h;
+    dnCount();
+    $("dnPick").hidden = false; $("dnBack").hidden = false;
+    var f = $("dnList2").querySelector("input[data-dni]:not(:disabled)"); if (f) f.focus();
+  }
+  function dnCount() {
+    var n = $("dnList2").querySelectorAll("input[data-dni]:checked:not(:disabled)").length;
+    $("dnCount").textContent = n + " item" + (n > 1 ? "s" : "") + " coché" + (n > 1 ? "s" : "");
+    $("dnOk").disabled = !n;
+  }
+  function closeDn() { $("dnPick").hidden = true; $("dnBack").hidden = true; dnCtx = null; }
+  $("dnList2").addEventListener("change", function (e) {
+    var c = e.target; if (c.dataset.dni == null) return;
+    var qi = $("dnList2").querySelector('[data-dnq="' + c.dataset.dni + '"]');
+    if (qi) { qi.disabled = !c.checked; if (c.checked) qi.focus(); }
+    dnCount();
+  });
+  $("dnPick").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-dn]"); if (!b) return;
+    var a = b.dataset.dn;
+    if (a === "all" || a === "none") {
+      $("dnList2").querySelectorAll("input[data-dni]:not(:disabled)").forEach(function (c) {
+        c.checked = a === "all";
+        var qi = $("dnList2").querySelector('[data-dnq="' + c.dataset.dni + '"]'); if (qi) qi.disabled = !c.checked;
+      });
+      dnCount(); return;
+    }
+    if (a === "ok" && dnCtx) {
+      var rows = orderRows(), src = dnCtx.src;
+      $("dnList2").querySelectorAll("input[data-dni]:checked:not(:disabled)").forEach(function (c) {
+        var tr = rows[+c.dataset.dni]; if (!tr) return;
+        var o = tr._order || (tr._order = {}); o.deliveries = o.deliveries || [];
+        var qi = $("dnList2").querySelector('[data-dnq="' + c.dataset.dni + '"]');
+        o.deliveries.push({ date: src.date || "", qty: qi ? qi.value.trim() : "", note: "", state: src.state || "planned",
+          dn: dnCtx.dn, auto: false, lock: !!src.lock });
+      });
+      save(); renderDrawer(); renderOrder();
+    }
+    closeDn();
+  });
+  $("dnBack").addEventListener("click", closeDn);
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (!$("dnPick").hidden) { e.stopImmediatePropagation(); closeDn(); }
+    else if (!$("prPick").hidden) { e.stopImmediatePropagation(); closePrintSort(); }
+  }, true);
 
   // Tous les N° de DN inscrits dans le suivi, avec la date et l'état de la livraison (le plus récent d'abord)
   function knownDns() {
@@ -1807,18 +1905,23 @@
     return "";
   }
   // Rangs des items dans l'ordre choisi (les cases vides vont toujours à la fin)
-  function sortedIdx(rows) {
+  function sortedIdx(rows, k, dir) {
+    k = k || oSort; dir = dir || oSortDir;
     var idx = rows.map(function (tr, i) { return i; });
-    if (oSort === "soum") return oSortDir < 0 ? idx.reverse() : idx;
-    var keys = rows.map(function (tr) { return sortKey(tr, oSort); });
+    if (k === "soum") return dir < 0 ? idx.reverse() : idx;
+    var keys = rows.map(function (tr) { return sortKey(tr, k); });
     return idx.sort(function (a, b) {
       var x = keys[a], y = keys[b], ex = x === "", ey = y === "";
       if (ex || ey) return ex === ey ? a - b : (ex ? 1 : -1);
       var c = typeof x === "number" ? x - y : natCmp(x, y);
-      return c ? c * oSortDir : a - b;
+      return c ? c * dir : a - b;
     });
   }
-  function sortedOrderRows() { var rows = orderRows(); return sortedIdx(rows).map(function (i) { return rows[i]; }); }
+  var printSort = null; // tri choisi pour l'impression ({k, dir}) ; sinon celui de l'écran
+  function sortedOrderRows() {
+    var rows = orderRows(), ps = printSort || {};
+    return sortedIdx(rows, ps.k, ps.dir).map(function (i) { return rows[i]; });
+  }
   function setSort(k, dir) {
     oSort = SORT_LBL[k] ? k : "soum"; oSortDir = dir < 0 ? -1 : 1;
     store("cp-order-sort", oSort); store("cp-order-sort-dir", oSortDir < 0 ? "desc" : "asc");
@@ -2042,7 +2145,7 @@
       '<span title="En main (stock ou reçu du fournisseur), ni livré ni dans une livraison prévue">Disponible <b>' + (isFinite(st.Avail) ? fmtQty(st.Avail) : "?") + '</b></span></div>';
     o.deliveries.forEach(function (e, j) { h += entryHtml("deliveries", j, e); });
     if (!o.deliveries.length) h += '<div class="od-empty">Aucune livraison inscrite.</div>';
-    h += '<div class="od-btns"><button type="button" data-oa="add" data-list="deliveries">+ Livraison (effectuée ou prévue)</button>' +
+    h += '<div class="od-btns"><button type="button" data-oa="add" data-list="deliveries">+ Livraison (prévue ou effectuée)</button>' +
       (st.P > 0 ? '<button type="button" class="dark" data-oa="confirm">Confirmer la livraison prévue</button>' : "") + '</div></section>';
     h += '<section><label class="k" for="odNotes" style="font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase">Notes de l\'item</label>' +
       '<textarea id="odNotes" data-ok="notes" rows="3">' + esc(o.notes) + '</textarea>';
@@ -2137,6 +2240,10 @@
   });
   $("oDrawer").addEventListener("change", function (e) {
     if (e.target.tagName === "SELECT") e.target.dispatchEvent(new Event("input", { bubbles: true }));
+    if (e.target.dataset.ek === "dn" && drawerTr) {
+      var ent = e.target.closest(".o-entry"), en = drawerTr._order[ent.dataset.list][+ent.dataset.j];
+      askDnItems(drawerTr, en);
+    }
   });
   $("oDrawer").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b || !drawerTr) return;
@@ -2156,7 +2263,7 @@
       // Quantité proposée : ce qui reste à recevoir / à livrer
       var left = list === "receipts" ? st.T - st.R - st.RP : (st.Avail > 0 ? Math.min(st.Avail, st.Unplanned) : st.Unplanned);
       var entry = { date: today(), qty: isFinite(left) && left > 0 ? fmtQty(left) : "", note: "", state: "done" };
-      if (list === "deliveries") { entry.dn = ""; }
+      if (list === "deliveries") { entry.dn = ""; entry.state = "planned"; } // une nouvelle livraison est prévue par défaut
       o[list].push(entry);
       editing.add(entry); // nouvelle entrée : en modification jusqu'à « OK »
     }
@@ -2182,6 +2289,9 @@
       var kd = knownDns().filter(function (x) { return x.dn === b.dataset.dn; })[0];
       objD.dn = b.dataset.dn;
       if (kd) { objD.date = kd.date; objD.state = kd.state || "done"; objD.auto = false; objD.lock = isPlanned(objD) && objD.date && objD.date < today(); }
+      renderDrawer(); renderOrder(); save();
+      askDnItems(tr, objD);
+      return;
     }
     if (b.dataset.oa === "editentry" || b.dataset.oa === "doneentry") {
       var en = b.closest(".o-entry"), obj = o[en.dataset.list][+en.dataset.j];
@@ -2410,8 +2520,33 @@
     if (orderTitle != null) { document.title = orderTitle; orderTitle = null; }
     return true;
   }
-  $("btnDeliveryNote").addEventListener("click", function () { printOrder("client"); window.print(); setTimeout(endOrderPrint, 500); });
-  $("btnTracking").addEventListener("click", function () { printOrder("suivi"); window.print(); setTimeout(endOrderPrint, 500); });
+  var prKind = null;
+  function openPrintSort(kind) {
+    prKind = kind;
+    $("prTitle").textContent = kind === "client" ? "PDF client – état des livraisons" : "Imprimer le suivi";
+    var last = {}; try { last = JSON.parse(load("cp-print-sort-" + kind)) || {}; } catch (e) {}
+    $("prSort").value = SORT_LBL[last.k] ? last.k : oSort;
+    $("prDir").value = (last.k ? last.dir : oSortDir) < 0 ? "desc" : "asc";
+    $("prPick").hidden = false; $("prBack").hidden = false;
+    $("prSort").focus();
+  }
+  function closePrintSort() { $("prPick").hidden = true; $("prBack").hidden = true; prKind = null; }
+  $("prPick").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-pr]"); if (!b) return;
+    var kind = prKind;
+    if (b.dataset.pr === "ok" && kind) {
+      printSort = { k: $("prSort").value, dir: $("prDir").value === "desc" ? -1 : 1 };
+      store("cp-print-sort-" + kind, JSON.stringify(printSort));
+      closePrintSort();
+      printOrder(kind); window.print();
+      setTimeout(function () { endOrderPrint(); printSort = null; }, 500);
+      return;
+    }
+    closePrintSort();
+  });
+  $("prBack").addEventListener("click", closePrintSort);
+  $("btnDeliveryNote").addEventListener("click", function () { openPrintSort("client"); });
+  $("btnTracking").addEventListener("click", function () { openPrintSort("suivi"); });
 
   // ---------- Démarrage ----------
   var DEFAULT_COMPANY = "5850, rue des Tournelles, Québec (Québec)  G2J 1E4\nTél. : 418 624-1515";
