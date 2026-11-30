@@ -499,6 +499,9 @@
   #printDoc table.ts-dn td.dv { border-right: 1px solid #e3dfdb; }
   #printDoc table.ts-dn td.dn .m { font-weight: 400; }
   #printDoc table.ts-dn tbody { break-inside: avoid; }
+  /* Un DN sur deux : léger fond pour distinguer les blocs */
+  #printDoc table.ts-dn tbody.g1:nth-of-type(even) td { background: #f1f4f8 !important; }
+  #printDoc table.ts-dn tbody.g1:nth-of-type(even) td.dn { background: #e6ebf2 !important; }
   #printDoc .ts-notes { margin-top: 12px; padding-top: 8px; border-top: 1px solid #e3dfdb; white-space: pre-line; }
   @media print {
     html, body { background: #fff !important; overflow: visible !important; }
