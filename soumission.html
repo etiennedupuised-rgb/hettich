@@ -588,6 +588,10 @@
   .pick-body label.k { display: block; font-size: 12px; color: #6b6b6b; margin-bottom: 3px; }
   .pick-body select { width: 100%; font: inherit; border: 1px solid #d6d2ce; border-radius: 6px; padding: 7px 9px; background: #fff; }
   .pick-r .on-dn { font-size: 12px; color: #2c6a24; font-weight: 600; }
+  .pick-r .dn-has { display: block; font-size: 12.5px; color: #8a4b00; margin-top: 3px; }
+  .pick-r select[data-dnm] { display: block; margin-top: 4px; max-width: 100%; font: inherit; font-size: 13px; border: 1px solid #d6d2ce; border-radius: 6px; padding: 4px 6px; background: #fff; }
+  .pick-r select[data-dnm].need { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
+  .pick-r select[data-dnm]:disabled { background: #f0eeec; color: #aaa; }
   .o-links { display: flex; gap: 18px; flex-wrap: wrap; justify-content: flex-end; }
   body { background: #ecebea; }
 </style>
@@ -1793,7 +1797,7 @@
     others.forEach(function (tr) {
       var i = rows.indexOf(tr), st = orderStatus(tr), on = hasDn(tr, dn);
       h += '<label class="pick-r"><input type="checkbox" data-dni="' + i + '"' + (on ? " checked disabled" : "") + '>' +
-        '<span><b>' + esc(itemLabel(tr)) + '</b>' + (itemSub(tr) ? '<span class="m">' + esc(itemSub(tr)) + '</span>' : "") + '</span>' +
+        '<span><b>' + esc(itemLabel(tr)) + '</b>' + (itemSub(tr) ? '<span class="m">' + esc(itemSub(tr)) + '</span>' : "") + (on ? "" : dnChoiceHtml(tr, i, dn)) + '</span>' +
         '<span class="r">' + (isFinite(st.Unplanned) ? fmtQty(st.Unplanned) : "?") + '</span>' +
         (on ? '<span class="on-dn">Déjà sur ce DN</span>' : '<input data-pq data-dnq="' + i + '" inputmode="decimal" value="' + esc(proposedQty(tr)) + '" placeholder="Qté" disabled>') +
         '</label>';
@@ -1803,14 +1807,43 @@
     $("dnPick").hidden = false; $("dnBack").hidden = false;
     var f = $("dnList2").querySelector("input[data-dni]:not(:disabled)"); if (f) f.focus();
   }
+  // Livraisons de l'item qui ont déjà un autre DN : on demande « remplacer » ou « nouvelle livraison »
+  function otherDnDeliveries(tr, dn) {
+    return ((tr._order || {}).deliveries || []).map(function (e, j) { return { e: e, j: j }; })
+      .filter(function (x) { var d = (x.e.dn || "").trim(); return d && d !== dn; });
+  }
+  function dnChoiceHtml(tr, i, dn) {
+    var ex = otherDnDeliveries(tr, dn); if (!ex.length) return "";
+    var lbl = function (x) { return "DN " + x.e.dn.trim() + " (" + (fmtDay(x.e.date) || "date à confirmer") + " · " + qx(x.e) + (isPlanned(x.e) ? " · prévue" : "") + ")"; };
+    return '<span class="dn-has">Déjà sur : ' + esc(ex.map(lbl).join(", ")) + '</span>' +
+      '<select data-dnm="' + i + '" disabled aria-label="Remplacer le DN existant ou nouvelle livraison">' +
+      '<option value="">— Remplacer le DN ou nouvelle livraison ? —</option>' +
+      '<option value="new">Nouvelle livraison (garder les DN existants)</option>' +
+      ex.map(function (x) { return '<option value="' + x.j + '" data-q="' + esc(x.e.qty) + '">Remplacer ' + esc(lbl(x)) + '</option>'; }).join("") +
+      '</select>';
+  }
   function dnCount() {
-    var n = $("dnList2").querySelectorAll("input[data-dni]:checked:not(:disabled)").length;
-    $("dnCount").textContent = n + " item" + (n > 1 ? "s" : "") + " coché" + (n > 1 ? "s" : "");
-    $("dnOk").disabled = !n;
+    var checked = $("dnList2").querySelectorAll("input[data-dni]:checked:not(:disabled)"), n = checked.length, miss = 0;
+    $("dnList2").querySelectorAll("select[data-dnm]").forEach(function (sel) {
+      var c = $("dnList2").querySelector('input[data-dni="' + sel.dataset.dnm + '"]');
+      sel.disabled = !c.checked;
+      var need = c.checked && !sel.value; sel.classList.toggle("need", need); if (need) miss++;
+    });
+    $("dnCount").textContent = miss ? "Choisissez « remplacer » ou « nouvelle livraison » pour " + miss + " item" + (miss > 1 ? "s" : "") :
+      n + " item" + (n > 1 ? "s" : "") + " coché" + (n > 1 ? "s" : "");
+    $("dnCount").style.color = miss ? "var(--brand)" : "";
+    $("dnOk").disabled = !n || miss > 0;
   }
   function closeDn() { $("dnPick").hidden = true; $("dnBack").hidden = true; dnCtx = null; }
   $("dnList2").addEventListener("change", function (e) {
-    var c = e.target; if (c.dataset.dni == null) return;
+    var c = e.target;
+    if (c.dataset.dnm != null) {
+      // Remplacer : la quantité proposée devient celle de la livraison remplacée
+      var opt = c.options[c.selectedIndex], qd = $("dnList2").querySelector('[data-dnq="' + c.dataset.dnm + '"]');
+      if (qd && opt && opt.dataset.q != null) qd.value = opt.dataset.q;
+      dnCount(); return;
+    }
+    if (c.dataset.dni == null) return;
     var qi = $("dnList2").querySelector('[data-dnq="' + c.dataset.dni + '"]');
     if (qi) { qi.disabled = !c.checked; if (c.checked) qi.focus(); }
     dnCount();
@@ -1831,6 +1864,15 @@
         var tr = rows[+c.dataset.dni]; if (!tr) return;
         var o = tr._order || (tr._order = {}); o.deliveries = o.deliveries || [];
         var qi = $("dnList2").querySelector('[data-dnq="' + c.dataset.dni + '"]');
+        var mode = $("dnList2").querySelector('select[data-dnm="' + c.dataset.dni + '"]');
+        var rj = mode && mode.value !== "new" && mode.value !== "" ? +mode.value : -1;
+        if (rj >= 0 && o.deliveries[rj]) {
+          // Remplacer : la livraison existante passe sur ce DN (même date et même état)
+          var ed = o.deliveries[rj];
+          ed.dn = dnCtx.dn; ed.date = src.date || ""; ed.state = src.state || "planned"; ed.auto = false; ed.lock = !!src.lock;
+          if (qi && qi.value.trim()) ed.qty = qi.value.trim();
+          return;
+        }
         o.deliveries.push({ date: src.date || "", qty: qi ? qi.value.trim() : "", note: "", state: src.state || "planned",
           dn: dnCtx.dn, auto: false, lock: !!src.lock });
       });
