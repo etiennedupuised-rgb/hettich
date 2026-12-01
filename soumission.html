@@ -2517,11 +2517,14 @@
     var b = boQty(tr), Q = projectQty(tr);
     return "Stk " + fmtQty(Math.max(0, Q - b)) + " + BO " + fmtQty(b);
   }
-  // Ligne sous le nom de l'item (feuilles de suivi) : code · dimensions, puis la note de l'item sur la même ligne
+  // Ligne sous le nom de l'item (feuilles de suivi) : code · dimensions — note de l'item — note vendeur, sur la même ligne
   function tsSubLine(tr) {
-    var sub = itemSub(tr), note = ((tr._order || {}).notes || "").trim().replace(/\s*\n+\s*/g, " · ");
-    if (!sub && !note) return "";
-    return '<span class="m">' + esc(sub) + (note ? (sub ? " — " : "") + '<i>' + esc(note) + '</i>' : "") + '</span>';
+    var flat = function (v) { return (v || "").trim().replace(/\s*\n+\s*/g, " · "); };
+    var parts = [], sub = itemSub(tr), note = flat((tr._order || {}).notes), sn = flat(q(tr, "sellernote").value);
+    if (sub) parts.push(esc(sub));
+    if (note) parts.push('<i>' + esc(note) + '</i>');
+    if (sn) parts.push('<i>Note&nbsp;vendeur&nbsp;: ' + esc(sn) + '</i>');
+    return parts.length ? '<span class="m">' + parts.join(" — ") + '</span>' : "";
   }
   function tsStatus(st) {
     if (st.late) {
@@ -2620,8 +2623,7 @@
           (d > 0 ? " · " + d + " j" : "") + '</span></span>';
       } else stHtml = '<span class="dot k-' + st.k + '"></span><span>' + esc(ST_ABBR[st.t] || st.t) + '</span>';
       body += '<tr>' +
-        '<td><b>' + esc(itemLabel(tr)) + '</b>' + tsSubLine(tr) +
-          (sn ? '<span class="m i">Note vendeur : ' + esc(sn) + '</span>' : "") + '</td>' +
+        '<td><b>' + esc(itemLabel(tr)) + '</b>' + tsSubLine(tr) + '</td>' +
         '<td class="nw1">' + esc(typeAbbr(o, tr)) + '</td>' +
         '<td class="r b">' + (isFinite(st.Q) ? fmtQty(st.Q) : "?") + '</td>' +
         '<td class="r nw">' + esc(vu) + (vm ? '<span class="m">' + esc(vm) + ' / M</span>' : "") + '</td>' +
