@@ -279,7 +279,17 @@
   .internal-head .ih-grid div { min-width: 0; }
   .internal-head label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 700; }
   .internal-head .ih-grid span { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
-  .internal-head .ih-extra { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line); }
+  .internal-head .ih-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px;
+    border-top: 4px solid var(--brand); padding-top: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .internal-head .ih-main { min-width: 0; }
+  .internal-head .ih-name { font-size: 24px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+  .internal-head .ih-name #ihProject:not(:empty)::before { content: " – "; }
+  .internal-head .ih-no { font-size: 16px; margin-top: 2px; }
+  .internal-head .ih-no b { font-size: 18px; }
+  .internal-head .ih-meta { text-align: right; font-size: 12px; color: #3a3a3a; line-height: 1.45; white-space: nowrap; }
+  .internal-head .ih-doc { font-size: 14px; font-weight: 700; color: var(--ink); }
+  .internal-head .ih-flag { font-weight: 800; color: var(--brand); letter-spacing: .6px; text-transform: uppercase; font-size: 11px; }
+  .internal-head .ih-extra { margin-top: 6px; }
   .internal-head .ih-extra span { display: block; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
   .internal-head .ih-extra.is-empty { display: none; }
   body.print-internal table.items { margin-top: 4px; }
@@ -468,18 +478,22 @@
   #printDoc .ts { font-size: 12px; line-height: 1.35; color: var(--ink); }
   #printDoc .ts-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-top: 4px solid var(--brand); padding-top: 10px; }
   /* Titre principal : client et projet ; à droite, le type de feuille et le tri */
-  #printDoc .ts-title { font-size: 28px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
-  #printDoc .ts-sub { color: #3a3a3a; font-size: 14px; font-weight: 600; margin-top: 3px; }
-  #printDoc .ts-meta { text-align: right; font-size: 13px; color: #3a3a3a; line-height: 1.5; white-space: nowrap; }
-  #printDoc .ts-doc { font-size: 16px; font-weight: 700; color: var(--ink); }
+  #printDoc .ts-title { font-size: 22px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+  #printDoc .ts-sub { color: #3a3a3a; font-size: 13px; font-weight: 600; margin-top: 1px; }
+  #printDoc .ts-meta { text-align: right; font-size: 12px; color: #3a3a3a; line-height: 1.35; white-space: nowrap; }
+  #printDoc .ts-doc { font-size: 14px; font-weight: 700; color: var(--ink); }
   #printDoc .ts-flag { font-weight: 700; color: var(--brand); letter-spacing: .6px; }
-  #printDoc .ts-info { display: grid; grid-template-columns: repeat(3, minmax(0, 260px)); gap: 6px 32px; margin: 14px 0 0; }
+  #printDoc .ts-top { padding-top: 6px; }
+  #printDoc .ts-top > div:first-child { min-width: 0; }
+  #printDoc .ts-info { display: flex; align-items: flex-start; gap: 6px 28px; margin-top: 6px; }
+  #printDoc .ts-info > div { flex: none; }
   #printDoc .ts .k { display: block; font-size: 10.5px; color: #5f5f5f; margin-bottom: 1px; }
   #printDoc .ts-info .k { font-size: 12px; }
-  #printDoc .ts-info .v { font-size: 17px; font-weight: 700; white-space: pre-line; overflow-wrap: anywhere; }
-  #printDoc .ts-hnotes { margin-top: 8px; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
-  #printDoc .ts-hnotes .k { font-size: 12px; }
-  #printDoc .ts-hsep { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #e3dfdb; }
+  #printDoc .ts-info .k { font-size: 10.5px; }
+  #printDoc .ts-info .v { font-size: 15px; font-weight: 700; white-space: nowrap; }
+  #printDoc .ts-info > .ts-hnotes { flex: 1 1 0; min-width: 0; font-size: 13px; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere;
+    border-left: 3px solid var(--brand); padding-left: 10px; }
+  #printDoc .ts-hsep { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #e3dfdb; }
   #printDoc table.ts-t { width: 100%; border-collapse: collapse; table-layout: fixed; }
   #printDoc table.ts-t th { background: none; color: #5f5f5f; font-size: 10.5px; font-weight: 600; text-transform: none; letter-spacing: 0;
     text-align: left; padding: 0 5px 5px; border: none; border-bottom: 1px solid var(--ink); }
@@ -641,13 +655,11 @@
 </div>
 <div class="page" id="page">
   <div class="internal-head" aria-hidden="true">
-    <div class="ih-title"><b>SOUMISSION – COPIE INTERNE</b><span>Ne pas transmettre au client</span></div>
-    <div class="ih-grid">
-      <div><label>Client</label><span id="ihClient"></span></div>
-      <div><label>Projet</label><span id="ihProject"></span></div>
-      <div><label>N° de soumission</label><span id="ihNo"></span></div>
-      <div><label>Date</label><span id="ihDate"></span></div>
-      <div><label>Vendeur</label><span id="ihSeller"></span></div>
+    <div class="ih-top">
+      <div class="ih-main"><div class="ih-name"><span id="ihClient"></span><span id="ihProject"></span></div>
+        <div class="ih-no">Soumission N° <b id="ihNo"></b></div></div>
+      <div class="ih-meta"><div class="ih-doc">Soumission – copie interne</div><div class="ih-flag">Ne pas transmettre au client</div>
+        <div>Date : <b id="ihDate"></b> · Vendeur : <b id="ihSeller"></b></div></div>
     </div>
     <div class="ih-extra"><label>Infos complémentaires</label><span id="ihExtra"></span></div>
   </div>
@@ -1485,8 +1497,8 @@
     var minFit = $("selPages").value === "n" ? 1 : MIN_FIT;
     refreshUi();
     if (internal) {
-      $("ihClient").textContent = $("client").value || "—";
-      $("ihProject").textContent = $("project").value || "—";
+      $("ihClient").textContent = $("client").value.trim() || "(client)";
+      $("ihProject").textContent = $("project").value.trim();
       $("ihNo").textContent = $("quoteNo").value || "—";
       $("ihDate").textContent = fmtDate($("date").value) || "—";
       $("ihSeller").textContent = $("seller").value || "—";
@@ -2520,14 +2532,15 @@
       ["Livraison demandée", oh.wantedDate ? fmtDate(oh.wantedDate) : ""]];
     var title = [$("client").value.trim(), $("project").value.trim()].filter(Boolean).join(" – ") || "Suivi de commande";
     var doc = "Suivi de commande – " + (ps.k === "dn" ? "par N° de DN" : "par " + (SORT_LBL[ps.k || oSort] || SORT_LBL.soum).toLowerCase());
-    return '<div class="ts-top"><div><div class="ts-title">' + esc(title) + '</div>' +
+    // Une seule rangée : titre | PO, acceptation, livraison demandée | type de feuille ; notes de suivi juste dessous
+    return '<div class="ts-hsep"><div class="ts-top"><div><div class="ts-title">' + esc(title) + '</div>' +
         ($("quoteNo").value.trim() ? '<div class="ts-sub">Soumission ' + esc($("quoteNo").value.trim()) + '</div>' : "") + '</div>' +
       '<div class="ts-meta"><div class="ts-doc">' + esc(doc) + '</div><div class="ts-flag">DOCUMENT INTERNE</div><div>Imprimé le ' + esc(fmtDate(today())) +
         ($("seller").value.trim() ? " · Vendeur : " + esc($("seller").value.trim()) : "") + '</div></div></div>' +
-      '<div class="ts-hsep"><div class="ts-info">' + info.map(function (f) {
+      '<div class="ts-info">' + info.map(function (f) {
         return '<div><span class="k">' + f[0] + '</span><span class="v">' + esc(f[1] || "—") + '</span></div>';
-      }).join("") + '</div>' +
-      (oh.notes && oh.notes.trim() ? '<div class="ts-hnotes"><span class="k">Notes de suivi</span>' + esc(oh.notes) + '</div>' : "") + '</div>';
+      }).join("") +
+      (oh.notes && oh.notes.trim() ? '<div class="ts-hnotes"><span class="k">Notes de suivi</span>' + esc(oh.notes.trim()) + '</div>' : "") + '</div></div>';
   }
   // Suivi trié par N° de DN : une section par DN (livraison), avec les items qu'elle contient
   function buildDnSheet() {
