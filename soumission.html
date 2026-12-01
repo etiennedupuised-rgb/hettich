@@ -1398,6 +1398,8 @@
     document.querySelectorAll("textarea").forEach(autosize);
     ["extra", "company", "sellerContact"].forEach(function (k) { $(k).closest(".field, .company").classList.toggle("empty-print", !$(k).value.trim()); });
     ["validUntil", "quoteNo"].forEach(function (k) { $(k).closest(".row").classList.toggle("empty-print", !$(k).value.trim()); });
+    // Notes importantes : la section n'est pas imprimée si rien n'y est inscrit
+    $("notes").closest(".notes").classList.toggle("empty-print", !$("notes").value.trim());
     recalcAll();
   }
 
