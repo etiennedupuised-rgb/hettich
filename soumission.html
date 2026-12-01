@@ -1747,6 +1747,12 @@
     st.Avail = isFinite(onHand) ? Math.max(0, onHand - L - P) : NaN;
     return st;
   }
+  // Note de l'item dans le suivi : reprend la note vendeur de la soumission, jusqu'à ce qu'on la modifie dans le suivi
+  function itemNote(tr) {
+    var o = tr._order || {};
+    if (o.notesEdited) return o.notes || "";
+    return (o.notes || "").trim() ? o.notes : q(tr, "sellernote").value;
+  }
   function soumRows() {
     return Array.prototype.filter.call(tbody.rows, function (tr) {
       return !tr.classList.contains("row-hidden") && !tr.classList.contains("blank");
@@ -2039,7 +2045,7 @@
     var o = tr._order || (tr._order = {});
     o.receipts = o.receipts || []; o.deliveries = o.deliveries || [];
     var st = orderStatus(tr), sup = needsSupplier(o);
-    var note = (o.notes || "").trim();
+    var note = itemNote(tr).trim();
     var h = '<div class="o-r' + (tr === drawerTr ? " sel" : "") + '" data-i="' + i + '">';
     h += '<div><span class="b">' + esc(itemLabel(tr)) + '</span>' + (isAltRow(tr) ? '<span class="m" style="color:#1d4f86">Alternative retenue</span>' : "") +
       (itemSub(tr) ? '<span class="m">' + esc(itemSub(tr)) + '</span>' : "") +
@@ -2218,7 +2224,14 @@
     h += '<div class="od-btns"><button type="button" data-oa="add" data-list="deliveries">+ Livraison (prévue ou effectuée)</button>' +
       (st.P > 0 ? '<button type="button" class="dark" data-oa="confirm">Confirmer la livraison prévue</button>' : "") + '</div></section>';
     h += '<section><label class="k" for="odNotes" style="font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase">Notes de l\'item</label>' +
-      '<textarea id="odNotes" data-ok="notes" rows="3">' + esc(o.notes) + '</textarea>';
+      '<textarea id="odNotes" data-ok="notes" rows="3" placeholder="Note visible dans le suivi et le suivi imprimé">' + esc(itemNote(tr)) + '</textarea>' +
+      (function () {
+        var sn = q(tr, "sellernote").value.trim(), cur = itemNote(tr).trim();
+        if (!sn) return "";
+        if (!o.notesEdited && cur === sn) return '<div class="od-price" id="odNoteSrc">Reprise de la note vendeur de la soumission. Vous pouvez la modifier.</div>';
+        if (cur !== sn) return '<div class="od-price" id="odNoteSrc">Note vendeur de la soumission : <i>' + esc(sn) + '</i> · <button type="button" class="lk" data-oa="resetnote">Reprendre la note vendeur</button></div>';
+        return "";
+      })();
     var vm = q(tr, "vm").value.trim(), vu = unitPrice(tr);
     if (vm || vu) h += '<div class="od-price">Prix de la soumission : ' + esc([vu ? vu + " / u" : "", vm ? vm + " / M" : ""].filter(Boolean).join(" · ")) + '</div>';
     h += '</section>';
@@ -2278,6 +2291,7 @@
     var el = e.target, tr = drawerTr; if (!tr) return;
     var o = tr._order;
     if (el.dataset.ok) o[el.dataset.ok] = el.value;
+    if (el.dataset.ok === "notes") { o.notesEdited = true; var ns = $("odNoteSrc"); if (ns && /^Reprise/.test(ns.textContent)) ns.remove(); }
     var ent = el.closest(".o-entry");
     if (ent && el.dataset.ek === "nodate") {
       // Livraison sans date : la date est à confirmer (elle ne passe jamais automatiquement à « Effectuée »)
@@ -2363,6 +2377,7 @@
       askDnItems(tr, objD);
       return;
     }
+    if (b.dataset.oa === "resetnote") { o.notes = ""; o.notesEdited = false; }
     if (b.dataset.oa === "editentry" || b.dataset.oa === "doneentry") {
       var en = b.closest(".o-entry"), obj = o[en.dataset.list][+en.dataset.j];
       if (b.dataset.oa === "editentry") editing.add(obj); else editing.delete(obj);
@@ -2517,13 +2532,12 @@
     var b = boQty(tr), Q = projectQty(tr);
     return "Stk " + fmtQty(Math.max(0, Q - b)) + " + BO " + fmtQty(b);
   }
-  // Ligne sous le nom de l'item (feuilles de suivi) : code · dimensions — note de l'item — note vendeur, sur la même ligne
+  // Ligne sous le nom de l'item (feuilles de suivi) : code · dimensions — note de l'item (reprise de la note vendeur), sur la même ligne
   function tsSubLine(tr) {
     var flat = function (v) { return (v || "").trim().replace(/\s*\n+\s*/g, " · "); };
-    var parts = [], sub = itemSub(tr), note = flat((tr._order || {}).notes), sn = flat(q(tr, "sellernote").value);
+    var parts = [], sub = itemSub(tr), note = flat(itemNote(tr));
     if (sub) parts.push(esc(sub));
     if (note) parts.push('<i>' + esc(note) + '</i>');
-    if (sn) parts.push('<i>Note&nbsp;vendeur&nbsp;: ' + esc(sn) + '</i>');
     return parts.length ? '<span class="m">' + parts.join(" — ") + '</span>' : "";
   }
   function tsStatus(st) {
