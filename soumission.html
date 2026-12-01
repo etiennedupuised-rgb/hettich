@@ -2517,6 +2517,12 @@
     var b = boQty(tr), Q = projectQty(tr);
     return "Stk " + fmtQty(Math.max(0, Q - b)) + " + BO " + fmtQty(b);
   }
+  // Ligne sous le nom de l'item (feuilles de suivi) : code · dimensions, puis la note de l'item sur la même ligne
+  function tsSubLine(tr) {
+    var sub = itemSub(tr), note = ((tr._order || {}).notes || "").trim().replace(/\s*\n+\s*/g, " · ");
+    if (!sub && !note) return "";
+    return '<span class="m">' + esc(sub) + (note ? (sub ? " — " : "") + '<i>' + esc(note) + '</i>' : "") + '</span>';
+  }
   function tsStatus(st) {
     if (st.late) {
       var d = daysLate(st.lateDate);
@@ -2568,7 +2574,7 @@
       var tr = x.tr, o = tr._order || {}, st = orderStatus(tr), sup = needsSupplier(o);
       var vm = q(tr, "vm").value.trim(), vu = unitPrice(tr);
       var qty = x.e ? qx(x.e) : fmtQty(x.left) + "x";
-      return '<td><b>' + esc(itemLabel(tr)) + '</b>' + (itemSub(tr) ? '<span class="m">' + esc(itemSub(tr)) + '</span>' : "") + '</td>' +
+      return '<td><b>' + esc(itemLabel(tr)) + '</b>' + tsSubLine(tr) + '</td>' +
         '<td class="r"><b>' + esc(qty) + '</b><span class="m">sur ' + (isFinite(st.Q) ? fmtQty(st.Q) : "?") + '</span></td>' +
         '<td class="nw1">' + esc(typeAbbr(o, tr)) + '</td>' +
         '<td class="r nw">' + esc(vu) + (vm ? '<span class="m">' + esc(vm) + ' / M</span>' : "") + '</td>' +
@@ -2591,7 +2597,7 @@
     if (noDn.length) body += group("Sans DN", "", noDn);
     if (!body) body = '<tbody><tr><td colspan="11" class="g" style="padding:12px">Aucune livraison.</td></tr></tbody>';
     return '<div class="ts">' + tsHeader() +
-      '<table class="ts-t ts-dn"><colgroup><col style="width:8%"><col style="width:10%"><col style="width:19%"><col style="width:6%"><col style="width:6%">' +
+      '<table class="ts-t ts-dn"><colgroup><col style="width:8%"><col style="width:10%"><col style="width:23%"><col style="width:6%"><col style="width:6%">' +
         '<col style="width:9%"><col style="width:8%"><col style="width:11%"><col style="width:5%"><col style="width:5%"><col style="width:9%"></colgroup>' +
       '<thead><tr><th>N° de DN</th><th>Livraison au client</th><th>Items</th><th class="r">Qté</th><th>Type</th><th class="r">Prix</th><th>Cmd fourn.</th>' +
         '<th>Reçu</th><th class="r">Livré</th><th class="r">Reste</th><th>Statut</th></tr></thead>' + body + '</table>' +
@@ -2614,8 +2620,8 @@
           (d > 0 ? " · " + d + " j" : "") + '</span></span>';
       } else stHtml = '<span class="dot k-' + st.k + '"></span><span>' + esc(ST_ABBR[st.t] || st.t) + '</span>';
       body += '<tr>' +
-        '<td><b>' + esc(itemLabel(tr)) + '</b>' + (itemSub(tr) ? '<span class="m">' + esc(itemSub(tr)) + '</span>' : "") +
-          (note ? '<span class="m i">' + esc(note) + '</span>' : "") + (sn ? '<span class="m i">Note vendeur : ' + esc(sn) + '</span>' : "") + '</td>' +
+        '<td><b>' + esc(itemLabel(tr)) + '</b>' + tsSubLine(tr) +
+          (sn ? '<span class="m i">Note vendeur : ' + esc(sn) + '</span>' : "") + '</td>' +
         '<td class="nw1">' + esc(typeAbbr(o, tr)) + '</td>' +
         '<td class="r b">' + (isFinite(st.Q) ? fmtQty(st.Q) : "?") + '</td>' +
         '<td class="r nw">' + esc(vu) + (vm ? '<span class="m">' + esc(vm) + ' / M</span>' : "") + '</td>' +
@@ -2637,8 +2643,8 @@
     });
     if (!body) body = '<tr><td colspan="9" class="g" style="padding:12px">Aucun item.</td></tr>';
     return '<div class="ts">' + tsHeader() +
-      '<table class="ts-t"><colgroup><col style="width:17%"><col style="width:6%"><col style="width:4.5%"><col style="width:9%"><col style="width:8.5%">' +
-        '<col style="width:13%"><col style="width:25%"><col style="width:4.5%"><col style="width:4.5%"><col style="width:8%"></colgroup>' +
+      '<table class="ts-t"><colgroup><col style="width:23%"><col style="width:6%"><col style="width:4.5%"><col style="width:8%"><col style="width:8%">' +
+        '<col style="width:12%"><col style="width:21%"><col style="width:4.5%"><col style="width:4.5%"><col style="width:8.5%"></colgroup>' +
       '<thead><tr><th>Item</th><th>Type</th><th class="r">Qté</th><th class="r">Prix</th><th>Cmd fourn.</th><th>Reçu</th>' +
         '<th>Livraisons au client</th><th class="r">Livré</th><th class="r">Reste</th><th>Statut</th></tr></thead><tbody>' + body + '</tbody></table>' +
       '<div class="ts-abbr">Abréviations : Stk = stock · Cmd = sur commande / commandé · BO = back order · Prév. / prév. = prévu(e) · Liv. = livraison · part. = partiel · À conf. = date à confirmer · j = jours</div>' +
