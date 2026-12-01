@@ -467,13 +467,19 @@
   /* Feuille « Imprimer le suivi » (sobre, assortie à l'écran) */
   #printDoc .ts { font-size: 12px; line-height: 1.35; color: var(--ink); }
   #printDoc .ts-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-top: 4px solid var(--brand); padding-top: 10px; }
-  #printDoc .ts-title { font-size: 22px; font-weight: 700; }
-  #printDoc .ts-sub { color: var(--ink); font-size: 15.5px; font-weight: 600; margin-top: 2px; }
+  /* Titre principal : client et projet ; à droite, le type de feuille et le tri */
+  #printDoc .ts-title { font-size: 28px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+  #printDoc .ts-sub { color: #3a3a3a; font-size: 14px; font-weight: 600; margin-top: 3px; }
   #printDoc .ts-meta { text-align: right; font-size: 13px; color: #3a3a3a; line-height: 1.5; white-space: nowrap; }
+  #printDoc .ts-doc { font-size: 16px; font-weight: 700; color: var(--ink); }
   #printDoc .ts-flag { font-weight: 700; color: var(--brand); letter-spacing: .6px; }
-  #printDoc .ts-info { display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); gap: 6px 24px; margin: 12px 0; padding-bottom: 10px; border-bottom: 1px solid #e3dfdb; }
+  #printDoc .ts-info { display: grid; grid-template-columns: repeat(3, minmax(0, 260px)); gap: 6px 32px; margin: 14px 0 0; }
   #printDoc .ts .k { display: block; font-size: 10.5px; color: #5f5f5f; margin-bottom: 1px; }
-  #printDoc .ts-info .v { font-size: 12.5px; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+  #printDoc .ts-info .k { font-size: 12px; }
+  #printDoc .ts-info .v { font-size: 17px; font-weight: 700; white-space: pre-line; overflow-wrap: anywhere; }
+  #printDoc .ts-hnotes { margin-top: 8px; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+  #printDoc .ts-hnotes .k { font-size: 12px; }
+  #printDoc .ts-hsep { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #e3dfdb; }
   #printDoc table.ts-t { width: 100%; border-collapse: collapse; table-layout: fixed; }
   #printDoc table.ts-t th { background: none; color: #5f5f5f; font-size: 10.5px; font-weight: 600; text-transform: none; letter-spacing: 0;
     text-align: left; padding: 0 5px 5px; border: none; border-bottom: 1px solid var(--ink); }
@@ -497,6 +503,7 @@
   #printDoc table.ts-dn tbody.g1 tr:first-child td { border-top: 2px solid var(--ink); }
   #printDoc table.ts-dn td.dn { font-weight: 700; font-size: 13px; background: #f6f4f3 !important; border-right: 1px solid #e3dfdb; }
   #printDoc table.ts-dn td.dv { border-right: 1px solid #e3dfdb; }
+  #printDoc table.ts-dn td.dv .dl, #printDoc table.ts-dn td.dv .pl { white-space: normal; }
   #printDoc table.ts-dn td.dn .m { font-weight: 400; }
   #printDoc table.ts-dn tbody { break-inside: avoid; }
   /* Un DN sur deux : léger fond pour distinguer les blocs */
@@ -2506,17 +2513,21 @@
     }
     return '<span class="dot k-' + st.k + '"></span><span>' + esc(ST_ABBR[st.t] || st.t) + '</span>';
   }
-  function tsHeader(title) {
-    var oh = readOrderHead();
+  // En-tête de la feuille de suivi : client et projet en gros ; infos du projet puis notes de suivi juste dessous
+  function tsHeader() {
+    var oh = readOrderHead(), ps = printSort || {};
     var info = [["PO du client", oh.clientPO], ["Acceptée le", oh.acceptDate ? fmtDate(oh.acceptDate) : ""],
       ["Livraison demandée", oh.wantedDate ? fmtDate(oh.wantedDate) : ""]];
-    var sub = [$("client").value.trim(), $("project").value.trim(), $("quoteNo").value.trim() ? "Soumission " + $("quoteNo").value.trim() : ""].filter(Boolean).join(" · ");
-    return '<div class="ts-top"><div><div class="ts-title">' + esc(title) + '</div><div class="ts-sub">' + esc(sub) + '</div></div>' +
-      '<div class="ts-meta"><div class="ts-flag">DOCUMENT INTERNE</div><div>Imprimé le ' + esc(fmtDate(today())) +
+    var title = [$("client").value.trim(), $("project").value.trim()].filter(Boolean).join(" – ") || "Suivi de commande";
+    var doc = "Suivi de commande – " + (ps.k === "dn" ? "par N° de DN" : "par " + (SORT_LBL[ps.k || oSort] || SORT_LBL.soum).toLowerCase());
+    return '<div class="ts-top"><div><div class="ts-title">' + esc(title) + '</div>' +
+        ($("quoteNo").value.trim() ? '<div class="ts-sub">Soumission ' + esc($("quoteNo").value.trim()) + '</div>' : "") + '</div>' +
+      '<div class="ts-meta"><div class="ts-doc">' + esc(doc) + '</div><div class="ts-flag">DOCUMENT INTERNE</div><div>Imprimé le ' + esc(fmtDate(today())) +
         ($("seller").value.trim() ? " · Vendeur : " + esc($("seller").value.trim()) : "") + '</div></div></div>' +
-      '<div class="ts-info">' + info.map(function (f) {
+      '<div class="ts-hsep"><div class="ts-info">' + info.map(function (f) {
         return '<div><span class="k">' + f[0] + '</span><span class="v">' + esc(f[1] || "—") + '</span></div>';
-      }).join("") + '</div>';
+      }).join("") + '</div>' +
+      (oh.notes && oh.notes.trim() ? '<div class="ts-hnotes"><span class="k">Notes de suivi</span>' + esc(oh.notes) + '</div>' : "") + '</div>';
   }
   // Suivi trié par N° de DN : une section par DN (livraison), avec les items qu'elle contient
   function buildDnSheet() {
@@ -2566,14 +2577,13 @@
     var body = keys.map(function (d) { return group(d, groups[d].length + " item" + (groups[d].length > 1 ? "s" : ""), groups[d]); }).join("");
     if (noDn.length) body += group("Sans DN", "", noDn);
     if (!body) body = '<tbody><tr><td colspan="11" class="g" style="padding:12px">Aucune livraison.</td></tr></tbody>';
-    return '<div class="ts">' + tsHeader("Suivi de commande – par N° de DN") +
+    return '<div class="ts">' + tsHeader() +
       '<table class="ts-t ts-dn"><colgroup><col style="width:8%"><col style="width:10%"><col style="width:19%"><col style="width:6%"><col style="width:6%">' +
         '<col style="width:9%"><col style="width:8%"><col style="width:11%"><col style="width:5%"><col style="width:5%"><col style="width:9%"></colgroup>' +
       '<thead><tr><th>N° de DN</th><th>Livraison au client</th><th>Items</th><th class="r">Qté</th><th>Type</th><th class="r">Prix</th><th>Cmd fourn.</th>' +
         '<th>Reçu</th><th class="r">Livré</th><th class="r">Reste</th><th>Statut</th></tr></thead>' + body + '</table>' +
       '<div class="ts-abbr">Qté = quantité de l\'item dans cette livraison (sur la quantité du projet) · Livré, Reste et Statut = pour l\'item, toutes livraisons confondues · ' +
         'Stk = stock · Cmd = sur commande / commandé · BO = back order · prév. = prévu(e) · À conf. = date à confirmer · j = jours</div>' +
-      (oh.notes ? '<div class="ts-notes"><span class="k">Notes de suivi</span>' + esc(oh.notes) + '</div>' : "") +
       '</div>';
   }
   function buildTrackingSheet() {
@@ -2613,22 +2623,12 @@
         '</tr>';
     });
     if (!body) body = '<tr><td colspan="9" class="g" style="padding:12px">Aucun item.</td></tr>';
-    var info = [["PO du client", oh.clientPO], ["Acceptée le", oh.acceptDate ? fmtDate(oh.acceptDate) : ""],
-      ["Livraison demandée", oh.wantedDate ? fmtDate(oh.wantedDate) : ""]];
-    var sub = [$("client").value.trim(), $("project").value.trim(), $("quoteNo").value.trim() ? "Soumission " + $("quoteNo").value.trim() : ""].filter(Boolean).join(" · ");
-    return '<div class="ts">' +
-      '<div class="ts-top"><div><div class="ts-title">Suivi de commande</div><div class="ts-sub">' + esc(sub) + '</div></div>' +
-      '<div class="ts-meta"><div class="ts-flag">DOCUMENT INTERNE</div><div>Imprimé le ' + esc(fmtDate(today())) +
-        ($("seller").value.trim() ? " · Vendeur : " + esc($("seller").value.trim()) : "") + '</div></div></div>' +
-      '<div class="ts-info">' + info.map(function (f) {
-        return '<div><span class="k">' + f[0] + '</span><span class="v">' + esc(f[1] || "—") + '</span></div>';
-      }).join("") + '</div>' +
+    return '<div class="ts">' + tsHeader() +
       '<table class="ts-t"><colgroup><col style="width:17%"><col style="width:6%"><col style="width:4.5%"><col style="width:9%"><col style="width:8.5%">' +
         '<col style="width:13%"><col style="width:25%"><col style="width:4.5%"><col style="width:4.5%"><col style="width:8%"></colgroup>' +
       '<thead><tr><th>Item</th><th>Type</th><th class="r">Qté</th><th class="r">Prix</th><th>Cmd fourn.</th><th>Reçu</th>' +
         '<th>Livraisons au client</th><th class="r">Livré</th><th class="r">Reste</th><th>Statut</th></tr></thead><tbody>' + body + '</tbody></table>' +
       '<div class="ts-abbr">Abréviations : Stk = stock · Cmd = sur commande / commandé · BO = back order · Prév. / prév. = prévu(e) · Liv. = livraison · part. = partiel · À conf. = date à confirmer · j = jours</div>' +
-      (oh.notes ? '<div class="ts-notes"><span class="k">Notes de suivi</span>' + esc(oh.notes) + '</div>' : "") +
       '</div>';
   }
   var orderTitle = null;
