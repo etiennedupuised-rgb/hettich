@@ -1527,7 +1527,9 @@
     page.style.width = (PRINT_WIDTH_IN / fit) + "in";
     page.style.setProperty("--fit", fit.toFixed(3));
     savedTitle = document.title;
-    document.title = fileBaseName() + (internal ? " - INTERNE" : ""); // nom de fichier proposé pour le PDF
+    // Nom de fichier proposé pour le PDF : client « Soumission CPCL - date - N° » ; copie interne inchangée
+    document.title = internal ? fileBaseName() + " - INTERNE" :
+      ["Soumission CPCL", $("date").value.trim(), $("quoteNo").value.trim()].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]/g, "-");
   }
   function exitPrintMode() {
     document.body.classList.remove("print-mode", "print-internal");
